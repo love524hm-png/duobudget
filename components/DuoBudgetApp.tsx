@@ -539,12 +539,23 @@ function DashboardPage({ transactions, goals, scopeTab, setScopeTab, onViewAll, 
       .sort((a, b) => b.value - a.value);
   }, [filtered]);
 
-  const monthlyTrend = [
-    { month: "1월", income: 6200000, expense: 3800000 },
-    { month: "2월", income: 6500000, expense: 4100000 },
-    { month: "3월", income: 6700000, expense: 3600000 },
-    { month: "이번달", income, expense },
-  ];
+  const monthlyTrend = useMemo(() => {
+    const result = [];
+    for (let i = 3; i >= 1; i--) {
+      const d = new Date(Y, M - i, 1);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const prefix = `${y}-${String(m + 1).padStart(2, "0")}`;
+      const monthTxns = transactions.filter((t: Txn) => t.date.startsWith(prefix) && t.status !== "excluded");
+      const inc = monthTxns.filter((t: Txn) => t.dir === "income").reduce((s: number, t: Txn) => s + t.amount, 0);
+      const exp = monthTxns.filter((t: Txn) => t.dir === "expense").reduce((s: number, t: Txn) => s + t.amount, 0);
+      if (inc > 0 || exp > 0) {
+        result.push({ month: `${m + 1}월`, income: inc, expense: exp });
+      }
+    }
+    result.push({ month: "이번달", income, expense });
+    return result;
+  }, [transactions, income, expense]);
 
   const recentTxns = [...filtered].filter((t: Txn) => t.dir === "expense").sort((a: Txn, b: Txn) => b.date.localeCompare(a.date)).slice(0, 5);
 
@@ -840,44 +851,14 @@ function ImportPage({ onBack, onParsed }: any) {
     setProcessing(true);
     setOcrError(null);
     try {
-      const response = await fetch("https://api.anthropic.com/v1/messages", {
+      const response = await fetch("/api/ocr", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "claude-sonnet-4-20250514",
-          max_tokens: 1000,
-          messages: [{
-            role: "user",
-            content: [
-              {
-                type: "image",
-                source: { type: "base64", media_type: imageMediaType, data: imageBase64 }
-              },
-              {
-                type: "text",
-                text: `이 이미지는 카드 사용내역 또는 은행 거래내역 화면입니다.
-이미지에서 거래 내역을 추출해서 반드시 아래 JSON 형식으로만 응답하세요. 다른 설명은 절대 쓰지 마세요.
-
-[
-  {"date": "MM/DD", "description": "사용처명", "amount": 숫자(원단위), "direction": "expense 또는 income"},
-  ...
-]
-
-규칙:
-- date는 MM/DD 형식 (예: 04/15)
-- amount는 숫자만 (쉼표, 원 기호 없이)
-- direction은 지출이면 "expense", 입금/수입이면 "income"
-- 합계, 총계, 이월 행은 제외
-- JSON 배열만 응답, 마크다운 코드블록 없이`
-              }
-            ]
-          }]
-        })
+        body: JSON.stringify({ imageBase64, imageMediaType }),
       });
       const data = await response.json();
-      const text = data.content?.find((b: any) => b.type === "text")?.text || "[]";
-      const clean = text.replace(/```json|```/g, "").trim();
-      const parsed: {date:string; description:string; amount:number; direction:string}[] = JSON.parse(clean);
+      if (data.error) throw new Error(data.error);
+      const parsed: {date:string; description:string; amount:number; direction:string}[] = data.items || [];
       const now = new Date();
       const items = parsed.map((row) => {
         const parts = row.date.replace(/[.\-]/g, "/").split("/");
@@ -1248,9 +1229,10 @@ function ReportsPage({ transactions, goals }: any) {
     { name: "개인", value: personalExp, color: "#D17B5B" },
   ];
 
-  const lastMonthExp = 3800000;
+  const lastMonthPrefix = (() => { const d = new Date(Y, M - 1, 1); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`; })();
+  const lastMonthExp = transactions.filter((t: Txn) => t.date.startsWith(lastMonthPrefix) && t.dir === "expense" && t.status !== "excluded").reduce((s: number, t: Txn) => s + t.amount, 0);
   const expDiff = totalExp - lastMonthExp;
-  const expDiffPct = Math.round((expDiff / lastMonthExp) * 100);
+  const expDiffPct = lastMonthExp > 0 ? Math.round((expDiff / lastMonthExp) * 100) : 0;
 
   const savingsGoals = goals.filter((g: GoalItem) => g.type !== "budget" && g.active);
 
