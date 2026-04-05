@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   PieChart, Pie, Cell,
   BarChart, Bar, XAxis, YAxis, ResponsiveContainer, Tooltip,
@@ -190,6 +190,95 @@ function parseText(text: string): ReviewItem[] {
 }
 
 // ============================================================
+// SETTINGS (localStorage)
+// ============================================================
+const SETTINGS_KEY = "duobudget_settings";
+
+interface AppSettings {
+  nameA: string;
+  nameB: string;
+  mode: "solo" | "couple";
+  onboarded: boolean;
+}
+
+function loadSettings(): AppSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {}
+  return { nameA: "", nameB: "", mode: "couple", onboarded: false };
+}
+
+function saveSettings(s: AppSettings) {
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch {}
+}
+
+// ============================================================
+// ONBOARDING SCREEN
+// ============================================================
+function OnboardingScreen({ onDone }: { onDone: (s: AppSettings) => void }) {
+  const [step, setStep] = useState(0);
+  const [mode, setMode] = useState<"solo" | "couple">("couple");
+  const [nameA, setNameA] = useState("");
+  const [nameB, setNameB] = useState("");
+
+  function handleDone() {
+    const s: AppSettings = {
+      nameA: nameA.trim() || "나",
+      nameB: mode === "couple" ? (nameB.trim() || "파트너") : "",
+      mode,
+      onboarded: true,
+    };
+    saveSettings(s);
+    onDone(s);
+  }
+
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "32px 24px", background: "var(--bg)", maxWidth: 480, margin: "0 auto" }}>
+      {step === 0 && (
+        <>
+          <div style={{ fontSize: "3rem", marginBottom: 16 }}>💕</div>
+          <div style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: 8, textAlign: "center" }}>DuoBudget에 오신 걸 환영해요!</div>
+          <div style={{ color: "var(--text2)", textAlign: "center", marginBottom: 40, lineHeight: 1.6 }}>카드 내역을 사진 한 장으로 자동 정리해드려요.<br/>먼저 사용 방식을 선택해주세요.</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%" }}>
+            <button onClick={() => setMode("couple")} style={{ padding: "20px 24px", borderRadius: 16, border: `2px solid ${mode === "couple" ? "var(--accent)" : "var(--border)"}`, background: mode === "couple" ? "var(--accent-light)" : "var(--card)", cursor: "pointer", textAlign: "left", transition: "all .2s" }}>
+              <div style={{ fontWeight: 700, fontSize: "1rem" }}>💑 커플 / 파트너</div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text2)", marginTop: 4 }}>두 사람의 지출을 함께 관리해요</div>
+            </button>
+            <button onClick={() => setMode("solo")} style={{ padding: "20px 24px", borderRadius: 16, border: `2px solid ${mode === "solo" ? "var(--accent)" : "var(--border)"}`, background: mode === "solo" ? "var(--accent-light)" : "var(--card)", cursor: "pointer", textAlign: "left", transition: "all .2s" }}>
+              <div style={{ fontWeight: 700, fontSize: "1rem" }}>🙋 혼자 사용</div>
+              <div style={{ fontSize: "0.8rem", color: "var(--text2)", marginTop: 4 }}>나 혼자 지출을 관리해요</div>
+            </button>
+          </div>
+          <button className="btn btn-primary btn-block" style={{ marginTop: 32 }} onClick={() => setStep(1)}>다음 →</button>
+        </>
+      )}
+      {step === 1 && (
+        <>
+          <div style={{ fontSize: "3rem", marginBottom: 16 }}>👤</div>
+          <div style={{ fontSize: "1.3rem", fontWeight: 700, marginBottom: 8 }}>이름을 입력해주세요</div>
+          <div style={{ color: "var(--text2)", marginBottom: 32, textAlign: "center", lineHeight: 1.6 }}>거래 내역에 이름으로 표시돼요.<br/>나중에 설정에서 바꿀 수 있어요.</div>
+          <div className="field" style={{ width: "100%" }}>
+            <label className="field-label">내 이름 (또는 닉네임)</label>
+            <input className="field-input" placeholder="예: 민수, 곰돌이, 나" value={nameA} onChange={(e) => setNameA(e.target.value)} autoFocus />
+          </div>
+          {mode === "couple" && (
+            <div className="field" style={{ width: "100%", marginTop: 12 }}>
+              <label className="field-label">파트너 이름</label>
+              <input className="field-input" placeholder="예: 지은, 토끼, 여친" value={nameB} onChange={(e) => setNameB(e.target.value)} />
+            </div>
+          )}
+          <div style={{ display: "flex", gap: 8, marginTop: 32, width: "100%" }}>
+            <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setStep(0)}>← 이전</button>
+            <button className="btn btn-primary" style={{ flex: 2 }} onClick={handleDone}>시작하기 🎉</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// ============================================================
 // SEED DATA
 // ============================================================
 const NOW = new Date();
@@ -252,9 +341,28 @@ export default function DuoBudgetApp() {
   const [sheet, setSheet] = useState<SheetState | null>(null);
   const [reviewItems, setReviewItems] = useState<ReviewItem[]>([]);
   const [selectedTxn, setSelectedTxn] = useState<any>(null);
+  const [settings, setSettings] = useState<AppSettings>({ nameA: "", nameB: "", mode: "couple", onboarded: false });
+
+  useEffect(() => {
+    setSettings(loadSettings());
+  }, []);
+
+  function handleOnboardDone(s: AppSettings) {
+    setSettings(s);
+    setTransactions([]);
+  }
+
+  function handleSaveSettings(s: AppSettings) {
+    saveSettings(s);
+    setSettings(s);
+  }
 
   const confirmed = transactions.filter((t) => t.status !== "excluded");
   const needsReview = transactions.filter((t) => t.status === "needs_review");
+
+  if (!settings.onboarded) {
+    return <OnboardingScreen onDone={handleOnboardDone} />;
+  }
 
   return (
     <div className="app">
@@ -266,6 +374,7 @@ export default function DuoBudgetApp() {
           setScopeTab={setScopeTab}
           onViewAll={() => setPage("transactions")}
           onTxnClick={(t: Txn) => { setSelectedTxn(t); setSheet({ type: "txn-detail" }); }}
+          settings={settings}
         />
       )}
       {page === "transactions" && (
@@ -323,6 +432,8 @@ export default function DuoBudgetApp() {
           onAdd={() => setSheet({ type: "add-rule" })}
           onDelete={(id: string) => setRules((prev) => prev.filter((r) => r.id !== id))}
           onToggle={(id: string) => setRules((prev) => prev.map((r) => r.id === id ? { ...r, active: !r.active } : r))}
+          settings={settings}
+          onSaveSettings={handleSaveSettings}
         />
       )}
       {page === "reports" && (
@@ -406,7 +517,7 @@ export default function DuoBudgetApp() {
 // ============================================================
 // DASHBOARD
 // ============================================================
-function DashboardPage({ transactions, goals, scopeTab, setScopeTab, onViewAll, onTxnClick }: any) {
+function DashboardPage({ transactions, goals, scopeTab, setScopeTab, onViewAll, onTxnClick, settings }: any) {
   const filtered = useMemo(() => {
     if (scopeTab === "total") return transactions;
     return transactions.filter((t: Txn) => t.scope === scopeTab || t.dir === "income");
@@ -448,7 +559,7 @@ function DashboardPage({ transactions, goals, scopeTab, setScopeTab, onViewAll, 
       <div className="page-header">
         <div>
           <div className="page-title">DuoBudget 💕</div>
-          <div className="page-subtitle">{Y}년 {M + 1}월 · 민수 &amp; 지은</div>
+          <div className="page-subtitle">{Y}년 {M + 1}월 · {settings?.nameA || "나"}{settings?.mode === "couple" && settings?.nameB ? ` & ${settings.nameB}` : ""}</div>
         </div>
         <div style={{ fontSize: "0.75rem", color: "var(--text3)" }}>{M + 1}/{day}일 기준</div>
       </div>
@@ -708,21 +819,86 @@ function ImportPage({ onBack, onParsed }: any) {
   function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setImageMediaType(file.type || "image/jpeg");
     const reader = new FileReader();
-    reader.onload = (ev) => setImagePreview(ev.target?.result as string);
+    reader.onload = (ev) => {
+      const dataUrl = ev.target?.result as string;
+      setImagePreview(dataUrl);
+      // Extract raw base64 (strip "data:image/...;base64," prefix)
+      const base64 = dataUrl.split(",")[1];
+      setImageBase64(base64);
+    };
     reader.readAsDataURL(file);
   }
 
-  function handleImageParse() {
+  const [imageBase64, setImageBase64] = useState<string | null>(null);
+  const [imageMediaType, setImageMediaType] = useState<string>("image/jpeg");
+  const [ocrError, setOcrError] = useState<string | null>(null);
+
+  async function handleImageParse() {
+    if (!imageBase64) return;
     setProcessing(true);
-    setTimeout(() => {
-      const items = parseText(sampleText).map((item) => {
-        const cls = classify(item.description);
-        return { ...item, major_category: cls.major, minor_category: cls.minor, expense_scope: cls.scope || "personal", confidence: Math.max(cls.confidence - 0.1, 0.2) };
+    setOcrError(null);
+    try {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          messages: [{
+            role: "user",
+            content: [
+              {
+                type: "image",
+                source: { type: "base64", media_type: imageMediaType, data: imageBase64 }
+              },
+              {
+                type: "text",
+                text: `이 이미지는 카드 사용내역 또는 은행 거래내역 화면입니다.
+이미지에서 거래 내역을 추출해서 반드시 아래 JSON 형식으로만 응답하세요. 다른 설명은 절대 쓰지 마세요.
+
+[
+  {"date": "MM/DD", "description": "사용처명", "amount": 숫자(원단위), "direction": "expense 또는 income"},
+  ...
+]
+
+규칙:
+- date는 MM/DD 형식 (예: 04/15)
+- amount는 숫자만 (쉼표, 원 기호 없이)
+- direction은 지출이면 "expense", 입금/수입이면 "income"
+- 합계, 총계, 이월 행은 제외
+- JSON 배열만 응답, 마크다운 코드블록 없이`
+              }
+            ]
+          }]
+        })
+      });
+      const data = await response.json();
+      const text = data.content?.find((b: any) => b.type === "text")?.text || "[]";
+      const clean = text.replace(/```json|```/g, "").trim();
+      const parsed: {date:string; description:string; amount:number; direction:string}[] = JSON.parse(clean);
+      const now = new Date();
+      const items = parsed.map((row) => {
+        const parts = row.date.replace(/[.\-]/g, "/").split("/");
+        const month = parts[0]?.padStart(2, "0") || String(now.getMonth()+1).padStart(2,"0");
+        const dayPart = parts[1]?.padStart(2, "0") || String(now.getDate()).padStart(2,"0");
+        const date = `${now.getFullYear()}-${month}-${dayPart}`;
+        const cls = classify(row.description);
+        return {
+          tempId: uid(), date, description: row.description, amount: Number(row.amount),
+          direction: row.direction || "expense",
+          major_category: cls.major, minor_category: cls.minor,
+          expense_scope: cls.scope || "personal", confidence: 0.85,
+          isDuplicate: false, isSelected: true,
+        };
       });
       setProcessing(false);
       onParsed(items);
-    }, 1200);
+    } catch (e: any) {
+      setProcessing(false);
+      setOcrError("이미지 분석 중 오류가 발생했어요. 다시 시도해주세요.");
+    }
   }
 
   return (
@@ -767,12 +943,17 @@ function ImportPage({ onBack, onParsed }: any) {
           </div>
           {imagePreview && (
             <button className="btn btn-primary btn-block" style={{ marginTop: 12 }} onClick={handleImageParse} disabled={processing}>
-              {processing ? "🔍 OCR 분석 중..." : "✨ 텍스트 추출하기"}
+              {processing ? "🔍 AI가 내역 읽는 중..." : "✨ AI로 내역 자동 추출하기"}
             </button>
+          )}
+          {ocrError && (
+            <div style={{ marginTop: 8, padding: "10px 14px", borderRadius: 10, background: "var(--danger-light, #fff0f0)", color: "var(--danger)", fontSize: "0.8rem" }}>
+              ⚠️ {ocrError}
+            </div>
           )}
           <div className="card" style={{ marginTop: 16 }}>
             <div style={{ fontSize: "0.78rem", color: "var(--text2)", lineHeight: 1.6 }}>
-              💡 <strong>팁:</strong> 카드사 앱에서 사용내역 화면을 캡처해서 업로드하세요. 날짜, 금액, 사용처를 자동으로 추출합니다.
+              💡 <strong>팁:</strong> 카드사 앱 사용내역 화면을 캡처해서 업로드하면 AI가 날짜·금액·사용처를 자동으로 읽어와요.
             </div>
           </div>
         </>
@@ -961,11 +1142,64 @@ function GoalsPage({ goals, transactions, onAdd, onEdit }: any) {
 // ============================================================
 // RULES PAGE
 // ============================================================
-function RulesPage({ rules, onAdd, onDelete, onToggle }: any) {
+function RulesPage({ rules, onAdd, onDelete, onToggle, settings, onSaveSettings }: any) {
+  const [editingNames, setEditingNames] = useState(false);
+  const [nameA, setNameA] = useState(settings?.nameA || "");
+  const [nameB, setNameB] = useState(settings?.nameB || "");
+  const [mode, setMode] = useState<"solo"|"couple">(settings?.mode || "couple");
+
+  function handleSaveNames() {
+    onSaveSettings({ ...settings, nameA: nameA.trim() || "나", nameB: mode === "couple" ? (nameB.trim() || "파트너") : "", mode });
+    setEditingNames(false);
+  }
+
   return (
     <div className="page fade-in">
       <div className="page-header">
-        <div className="page-title">자동 분류 규칙</div>
+        <div className="page-title">설정</div>
+      </div>
+
+      {/* 프로필 설정 */}
+      <div className="section-header"><span className="section-title">👤 프로필</span></div>
+      <div className="card" style={{ marginBottom: 16 }}>
+        {!editingNames ? (
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div>
+              <div style={{ fontWeight: 600 }}>{settings?.nameA || "나"}{settings?.mode === "couple" && settings?.nameB ? ` & ${settings.nameB}` : ""}</div>
+              <div style={{ fontSize: "0.75rem", color: "var(--text3)", marginTop: 2 }}>{settings?.mode === "couple" ? "커플 모드" : "개인 모드"}</div>
+            </div>
+            <button className="btn btn-sm btn-outline" onClick={() => { setNameA(settings?.nameA || ""); setNameB(settings?.nameB || ""); setMode(settings?.mode || "couple"); setEditingNames(true); }}>수정</button>
+          </div>
+        ) : (
+          <div>
+            <div className="field">
+              <label className="field-label">사용 방식</label>
+              <div className="chip-group">
+                <button className={`chip ${mode === "couple" ? "active" : ""}`} onClick={() => setMode("couple")}>💑 커플</button>
+                <button className={`chip ${mode === "solo" ? "active" : ""}`} onClick={() => setMode("solo")}>🙋 혼자</button>
+              </div>
+            </div>
+            <div className="field">
+              <label className="field-label">내 이름</label>
+              <input className="field-input" value={nameA} onChange={(e) => setNameA(e.target.value)} placeholder="예: 민수" />
+            </div>
+            {mode === "couple" && (
+              <div className="field">
+                <label className="field-label">파트너 이름</label>
+                <input className="field-input" value={nameB} onChange={(e) => setNameB(e.target.value)} placeholder="예: 지은" />
+              </div>
+            )}
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <button className="btn btn-outline" style={{ flex: 1 }} onClick={() => setEditingNames(false)}>취소</button>
+              <button className="btn btn-primary" style={{ flex: 2 }} onClick={handleSaveNames}>저장</button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 자동 분류 규칙 */}
+      <div className="section-header">
+        <span className="section-title">⚙️ 자동 분류 규칙</span>
         <button className="btn btn-sm btn-primary" onClick={onAdd}>+ 추가</button>
       </div>
       <div className="card" style={{ marginBottom: 16 }}>
